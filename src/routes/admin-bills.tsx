@@ -21,7 +21,16 @@ const PROOF_TYPES: Record<string, string> = {
 adminBills.get('/', async (c) => {
   const status = c.req.query('status') ?? 'pending_review';
   const valid = status === 'all' || (BILL_STATUSES as readonly string[]).includes(status);
-  const bills = await listBills(c.env.DB, { status: valid && status !== 'all' ? status : undefined });
+  const locations = await listLocations(c.env.DB);
+  const locQ = c.req.query('location') ?? '';
+  const locId = Number(locQ);
+  const location = locQ === 'none' ? 'none' : locations.some((l) => l.id === locId) ? String(locId) : '';
+  const bills = await listBills(c.env.DB, {
+    status: valid && status !== 'all' ? status : undefined,
+    locationId: location && location !== 'none' ? locId : undefined,
+    unassigned: location === 'none',
+  });
+  const locParam = location ? `&location=${location}` : '';
   return c.html(
     <Layout title="Számlák" user={c.get('user')} flash={flash(c)}>
       <div class="page-head">
@@ -30,13 +39,37 @@ adminBills.get('/', async (c) => {
           <Icon name="upload" size={16} /> PDF feltöltése
         </a>
       </div>
-      <nav class="seg" style="margin-bottom:18px">
-        {[...BILL_STATUSES, 'all'].map((s) => (
-          <a href={`/admin/bills?status=${s}`} aria-current={s === status ? 'page' : undefined}>
-            {s === 'all' ? 'Összes' : STATUS_LABELS[s]}
-          </a>
-        ))}
-      </nav>
+      <div class="filters">
+        <nav class="seg">
+          {[...BILL_STATUSES, 'all'].map((s) => (
+            <a href={`/admin/bills?status=${s}${locParam}`} aria-current={s === status ? 'page' : undefined}>
+              {s === 'all' ? 'Összes' : STATUS_LABELS[s]}
+            </a>
+          ))}
+        </nav>
+        <form method="get" action="/admin/bills" class="loc-filter">
+          <input type="hidden" name="status" value={status} />
+          <label for="loc-filter">
+            <Icon name="building" size={16} /> Ingatlan
+          </label>
+          <select id="loc-filter" name="location" onchange="this.form.submit()">
+            <option value="" selected={location === ''}>
+              Összes ingatlan
+            </option>
+            {locations.map((l) => (
+              <option value={String(l.id)} selected={location === String(l.id)}>
+                {l.name}
+              </option>
+            ))}
+            <option value="none" selected={location === 'none'}>
+              Nincs ingatlan
+            </option>
+          </select>
+          <noscript>
+            <button>Szűrés</button>
+          </noscript>
+        </form>
+      </div>
       <BillTable bills={bills} />
     </Layout>,
   );

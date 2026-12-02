@@ -275,6 +275,10 @@ a.chip:hover { background:rgba(255,255,255,.28); text-decoration:none; }
 .seg a { padding:6px 14px; border-radius:999px; color:var(--muted); font-weight:600; font-size:13.5px; white-space:nowrap; }
 .seg a:hover { color:var(--fg); text-decoration:none; background:var(--surface-2); }
 .seg a[aria-current=page] { color:#fff; background:linear-gradient(180deg,var(--accent),var(--accent-2)); box-shadow:0 4px 12px -6px rgba(232,89,12,.8); }
+.filters { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:18px; }
+.loc-filter { display:flex; gap:8px; align-items:center; margin:0; }
+.loc-filter label { display:inline-flex; gap:6px; align-items:center; margin:0; color:var(--muted); font-weight:600; font-size:13.5px; white-space:nowrap; }
+.loc-filter select { width:auto; min-width:180px; padding:7px 12px; border-radius:999px; }
 a.hero { transition:transform .18s, box-shadow .18s; }
 a.hero:hover { transform:translateY(-3px); box-shadow:0 30px 56px -24px rgba(232,89,12,.75); }
 a.hero.refund:hover { box-shadow:0 30px 56px -24px rgba(5,150,105,.7); }

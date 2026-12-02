@@ -65,7 +65,7 @@ export const getBill = (db: D1Database, id: number) => first<Bill>(db, 'SELECT *
 
 export type BillRow = Bill & { location_name: string | null; statement_id: number | null; statement_month: string | null };
 
-export function listBills(db: D1Database, filter: { status?: string; locationId?: number }) {
+export function listBills(db: D1Database, filter: { status?: string; locationId?: number; unassigned?: boolean }) {
   const where: string[] = [];
   const params: unknown[] = [];
   if (filter.status) {
@@ -76,6 +76,7 @@ export function listBills(db: D1Database, filter: { status?: string; locationId?
     where.push('b.location_id = ?');
     params.push(filter.locationId);
   }
+  if (filter.unassigned) where.push('b.location_id IS NULL');
   return all<BillRow>(
     db,
     `SELECT b.*, l.name AS location_name, s.id AS statement_id, s.month AS statement_month
