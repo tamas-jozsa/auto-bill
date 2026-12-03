@@ -31,6 +31,16 @@ describe('money formatting', () => {
     expect(formatMoney(1810, 'EUR')).toMatch(/18,10/);
     expect(formatMoney(null, 'EUR')).toBe('—');
   });
+  it('uses whole forints for HUF', () => {
+    expect(minorToInput(867900, 'HUF')).toBe('8679');
+    expect(minorToInput(867950, 'HUF')).toBe('8680');
+    expect(minorToInput(867900, 'EUR')).toBe('8679.00');
+    expect(parseAmount('8679', 'HUF')).toBe(867900);
+    expect(parseAmount('8679,40', 'HUF')).toBe(867900);
+    expect(parseAmount('8.679', 'HUF')).toBe(867900);
+    expect(parseAmount('-120,5', 'EUR')).toBe(-12050);
+    expect(formatMoney(867950, 'HUF')).not.toMatch(/,/);
+  });
 });
 
 describe('senderAllowed', () => {
@@ -141,6 +151,10 @@ describe('email-only bills', async () => {
     expect([amt('8.679'), amt('8 679'), amt('1.234.567'), amt('1.234,56'), amt('1,234.56'), amt('18,10'), amt('11133 Ft')]).toEqual([
       867900, 867900, 123456700, 123456, 123456, 1810, 1113300,
     ]);
+  });
+  it('rounds HUF to whole forints', () => {
+    expect(normalizeExtraction({ amount: 8679.4, currency: 'HUF' }).amount).toBe(867900);
+    expect(normalizeExtraction({ amount: 18.1, currency: 'EUR' }).amount).toBe(1810);
   });
   it('normalizes Hungarian dates and Ft', () => {
     const f = normalizeExtraction({ due_date: '2026.06.15.', currency: 'Ft', amount: 6056 });

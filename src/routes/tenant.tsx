@@ -8,6 +8,7 @@ import {
   run,
   type StatementRow,
 } from '../db';
+import { amountPlaceholder } from '../money';
 import { Avatar, Badge, Empty, Icon, KindIcon, Layout, Money, monthLabel, PostButton, TableWrap } from '../ui/layout';
 import { LINE_KIND_LABELS, UTILITY_LABELS, type AppEnv, type UtilityType } from '../types';
 import { canSeeStatement, field, flash, form, intParam, notFound, redirect } from './common';
@@ -352,7 +353,7 @@ tenant.get('/statements/:id', async (c) => {
             </div>
             <div>
               <label>Összeg ({st.currency})</label>
-              <input name="amount" required placeholder="-120.00 = visszatérítés" />
+              <input name="amount" required placeholder={`${amountPlaceholder(st.currency, '-120.00', '-12000')} = visszatérítés`} />
             </div>
             <div class="shrink">
               <button class="primary">Hozzáadás</button>

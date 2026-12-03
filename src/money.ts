@@ -1,5 +1,17 @@
 // Money is stored as integer minor units (cents / fillér) everywhere.
 
+/** Currencies that are used without decimals in practice (the fillér is no longer in use). */
+const WHOLE_UNIT_CURRENCIES = new Set(['HUF']);
+export const wholeUnits = (currency: string | null | undefined) => !!currency && WHOLE_UNIT_CURRENCIES.has(currency.toUpperCase());
+
+/** Rounds to a whole unit for currencies without decimals (HUF), else returns as-is. */
+export function roundForCurrency(minor: number, currency: string | null | undefined): number {
+  return wholeUnits(currency) ? Math.round(minor / 100) * 100 : minor;
+}
+
+/** Example amount for input placeholders. */
+export const amountPlaceholder = (currency: string | null | undefined, eur = '18.10', huf = '8679') => (wholeUnits(currency) ? huf : eur);
+
 /** Convert a major-unit number (e.g. 18.1) to minor units (1810). */
 export function toMinor(major: number): number {
   return Math.round(major * 100);
@@ -9,7 +21,7 @@ export function toMinor(major: number): number {
  * Parse user input like "18,10", "1 234,56", "1,234.56", "-50" or "1.234" into minor units.
  * Returns null for empty / unparsable input.
  */
-export function parseAmount(input: string | null | undefined): number | null {
+export function parseAmount(input: string | null | undefined, currency?: string | null): number | null {
   if (input == null) return null;
   let s = input.replace(/[\s\u00a0]/g, '').replace(/[^\d,.\-+]/g, '');
   if (!s || !/\d/.test(s)) return null;
@@ -45,7 +57,7 @@ export function parseAmount(input: string | null | undefined): number | null {
   const intPart = groups.join('');
   const n = Number(`${intPart || '0'}.${fracPart || '0'}`);
   if (!Number.isFinite(n)) return null;
-  return (neg ? -1 : 1) * toMinor(n);
+  return roundForCurrency((neg ? -1 : 1) * toMinor(n), currency);
 }
 
 /** Format minor units as a localized currency string. */
@@ -53,15 +65,17 @@ export function formatMoney(minor: number | null | undefined, currency: string |
   if (minor == null) return '—';
   const cur = currency && /^[A-Z]{3}$/.test(currency) ? currency : 'EUR';
   try {
-    return new Intl.NumberFormat('hu-HU', { style: 'currency', currency: cur }).format(minor / 100);
+    const digits = wholeUnits(cur) ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {};
+    return new Intl.NumberFormat('hu-HU', { style: 'currency', currency: cur, ...digits }).format(minor / 100);
   } catch {
-    return `${(minor / 100).toFixed(2)} ${cur}`;
+    return `${(minor / 100).toFixed(wholeUnits(cur) ? 0 : 2)} ${cur}`;
   }
 }
 
-/** Minor units -> plain editable string, e.g. 1810 -> "18.10". */
-export function minorToInput(minor: number | null | undefined): string {
+/** Minor units -> plain editable string, e.g. 1810 -> "18.10" (HUF: 867900 -> "8679"). */
+export function minorToInput(minor: number | null | undefined, currency?: string | null): string {
   if (minor == null) return '';
+  if (wholeUnits(currency)) return String(Math.round(minor / 100));
   const sign = minor < 0 ? '-' : '';
   const abs = Math.abs(minor);
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;

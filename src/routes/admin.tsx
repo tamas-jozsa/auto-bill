@@ -18,7 +18,7 @@ import {
   run,
   tenantsOfLocation,
 } from '../db';
-import { minorToInput, parseAmount } from '../money';
+import { amountPlaceholder, minorToInput, parseAmount } from '../money';
 import { applyCredits, ensureStatement, initialAutoLastMonth, nextAutoRun, pullBills } from '../statements';
 import {
   LINE_KIND_LABELS,
@@ -288,7 +288,8 @@ admin.post('/statements/:id/lines', async (c) => {
   const kind = field(f, 'kind');
   if (!['adjustment', 'rent', 'condo_fee'].includes(kind)) return redirect(c, back, { err: 'Érvénytelen típus' });
   const description = field(f, 'description').slice(0, 300);
-  const amount = parseAmount(field(f, 'amount'));
+  const loc = await getLocation(c.env.DB, st.location_id);
+  const amount = parseAmount(field(f, 'amount'), loc?.currency);
   if (!description || amount == null) return redirect(c, back, { err: 'Leírás és érvényes összeg szükséges' });
   await run(c.env.DB, 'INSERT INTO line_items (statement_id, kind, description, amount) VALUES (?, ?, ?, ?)', st.id, kind, description, amount);
   return redirect(c, back, { ok: `${LINE_KIND_LABELS[kind as 'adjustment']} hozzáadva` });
@@ -522,7 +523,7 @@ admin.get('/locations/:id', async (c) => {
             </div>
             <div>
               <label>Összeg</label>
-              <input name="amount" required placeholder="850.00" />
+              <input name="amount" required placeholder={amountPlaceholder(location.currency, '850.00', '150000')} />
             </div>
             <div class="shrink">
               <button>Hozzáadás</button>
@@ -732,11 +733,13 @@ admin.post('/locations/:id/recurring', async (c) => {
   const f = await form(c);
   const kind = field(f, 'kind');
   const description = field(f, 'description').slice(0, 300);
-  const amount = parseAmount(field(f, 'amount'));
+  const loc = await getLocation(c.env.DB, id);
+  if (!loc) return notFound(c);
+  const amount = parseAmount(field(f, 'amount'), loc.currency);
   if (!(RECURRING_KINDS as readonly string[]).includes(kind) || !description || amount == null)
     return redirect(c, `/admin/locations/${id}`, { err: 'Típus, leírás és érvényes összeg szükséges' });
   await run(c.env.DB, 'INSERT INTO recurring_items (location_id, kind, description, amount) VALUES (?, ?, ?, ?)', id, kind, description, amount);
-  return redirect(c, `/admin/locations/${id}`, { ok: `Hozzáadva: ${description} (${minorToInput(amount)})` });
+  return redirect(c, `/admin/locations/${id}`, { ok: `Hozzáadva: ${description} (${minorToInput(amount, loc.currency)} ${loc.currency})` });
 });
 
 admin.post('/recurring/:id/:op{toggle|delete}', async (c) => {

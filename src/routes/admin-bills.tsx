@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { getBill, getLocation, listBills, listLocations, run, statementOfBill } from '../db';
 import { ingestPdf, readStoredEmail, reextractBill } from '../intake';
-import { minorToInput, parseAmount } from '../money';
+import { amountPlaceholder, minorToInput, parseAmount } from '../money';
 import { applyCredits, syncBillLine } from '../statements';
 import { BILL_STATUSES, STATUS_LABELS, UTILITY_LABELS, UTILITY_TYPES, type AppEnv, type Bill } from '../types';
 import { Badge, Empty, Icon, KindIcon, Layout, Money, monthLabel, Options, PostButton, TableWrap } from '../ui/layout';
@@ -287,7 +287,7 @@ adminBills.get('/:id', async (c) => {
             <div class="row">
               <div>
                 <label>Fizetendő összeg</label>
-                <input name="amount" value={minorToInput(bill.amount)} placeholder="18.10" />
+                <input name="amount" value={minorToInput(bill.amount, bill.currency)} placeholder={amountPlaceholder(bill.currency)} />
               </div>
               <div>
                 <label>Pénznem</label>
@@ -435,9 +435,6 @@ adminBills.post('/:id', async (c) => {
   const location = locationId ? await getLocation(c.env.DB, locationId) : null;
   if (locationId && !location) return redirect(c, back, { err: 'Ismeretlen ingatlan' });
 
-  const amountRaw = field(f, 'amount');
-  const amount = parseAmount(amountRaw);
-  if (amountRaw && amount == null) return redirect(c, back, { err: `Érvénytelen összeg: "${amountRaw}"` });
 
   const dates: Record<string, string | null> = {};
   for (const k of ['issue_date', 'due_date', 'period_start', 'period_end']) {
@@ -447,6 +444,9 @@ adminBills.post('/:id', async (c) => {
   }
   const currency = field(f, 'currency').toUpperCase() || null;
   if (currency && !/^[A-Z]{3}$/.test(currency)) return redirect(c, back, { err: 'A pénznem 3 betűs kód legyen (pl. HUF, EUR)' });
+  const amountRaw = field(f, 'amount');
+  const amount = parseAmount(amountRaw, currency ?? location?.currency);
+  if (amountRaw && amount == null) return redirect(c, back, { err: `Érvénytelen összeg: "${amountRaw}"` });
   const utilityType = (UTILITY_TYPES as readonly string[]).includes(field(f, 'utility_type')) ? field(f, 'utility_type') : 'other';
   const contractNumber = normalizeContract(field(f, 'contract_number'));
 
