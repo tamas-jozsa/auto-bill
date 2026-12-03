@@ -135,6 +135,13 @@ describe('email-only bills', async () => {
     const { decodeEntities } = await import('../src/intake');
     expect(decodeEntities('&odblac;&Odblac;&udblac;&Udblac;')).toBe('őŐűŰ');
   });
+  it('fixes thousands separators read as decimals', () => {
+    const amt = (v: unknown) => normalizeExtraction({ amount: v }).amount;
+    expect([amt(8.679), amt(-5.919), amt(10.861), amt(18.1), amt(18.10), amt(6056), amt(0.5)]).toEqual([867900, -591900, 1086100, 1810, 1810, 605600, 50]);
+    expect([amt('8.679'), amt('8 679'), amt('1.234.567'), amt('1.234,56'), amt('1,234.56'), amt('18,10'), amt('11133 Ft')]).toEqual([
+      867900, 867900, 123456700, 123456, 123456, 1810, 1113300,
+    ]);
+  });
   it('normalizes Hungarian dates and Ft', () => {
     const f = normalizeExtraction({ due_date: '2026.06.15.', currency: 'Ft', amount: 6056 });
     expect([f.due_date, f.currency, f.amount]).toEqual(['2026-06-15', 'HUF', 605600]);
@@ -155,6 +162,8 @@ describe('AI output clean-up', async () => {
     expect(contractFromText('Szerződéses folyószámla azonosító: 442420\nSzámla sorszáma: 15869968-2026-11')).toBe('442420');
     expect(contractFromText('Számla sorszáma: 15869968-2026-11\nÖsszeg: 100 Ft')).toBeNull();
   });
+  it('cuts a label glued onto the contract number', () =>
+    expect(contractFromText('Hibabejelentés: +36 80 210 310Felhasználó azonosító száma: 23091997Felhasználó neve: X')).toBe('23091997'));
   it('finds registered contract numbers as whole tokens', () => {
     const t = 'a 572210 azonosítójú szerződésére, számla 15867576-2026-11';
     expect(knownContractsInText(t, ['572210', '124218', '2026', '8002851/001'])).toEqual(['572210']);

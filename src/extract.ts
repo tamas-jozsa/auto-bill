@@ -54,7 +54,7 @@ Return ONLY a JSON object with these fields (use null when a value is not presen
 - utility_type: one of electricity, gas, water, internet, other.
 - provider: company that issued the bill, spelled exactly as in the text (keep all accents, e.g. "ő", "ű").
 - invoice_number: the unique number of this invoice (e.g. "Számla sorszáma", "Fatura nº").
-- amount: total amount to pay as a number using a dot as decimal separator (e.g. 18.10). Negative if the bill is a credit/refund.
+- amount: total amount to pay as a plain number with a dot as decimal separator and no thousands separators (e.g. 18.10). Hungarian bills write thousands with a dot or space: "8.679 Ft" and "8 679 Ft" both mean 8679. Negative if the bill is a credit/refund.
 - currency: ISO 4217 code, e.g. HUF or EUR ("Ft" means HUF, "€" means EUR).
 - issue_date, due_date, period_start, period_end: dates as YYYY-MM-DD. In an e-mail notification the date the new bill was created (e.g. "2026-12-02-én új számla készült") is the issue_date.
 - notes: one short sentence in Hungarian on anything unusual (credit note, annual settlement, unclear amount), else null.
@@ -116,11 +116,37 @@ function date(v: unknown): string | null {
   return isDate(iso) ? iso : null;
 }
 
+/**
+ * Money is never written with three decimals, so a value like 8.679 means the model read a
+ * thousands separator ("8.679 Ft" = 8679 Ft) as a decimal point.
+ */
+function fixThousands(n: number): number {
+  const has3Decimals = Math.abs(n * 1000 - Math.round(n * 1000)) < 1e-6 && Math.abs(n * 100 - Math.round(n * 100)) > 1e-6;
+  return has3Decimals ? Math.round(n * 1000) : n;
+}
+
+/** Parses "8.679", "8 679", "1.234,56", "1,234.56", "18,10". */
+export function parseMoneyString(v: string): number | null {
+  let t = v.replace(/[\s\u00a0]/g, '').replace(/[^0-9.,-]/g, '');
+  if (!/\d/.test(t)) return null;
+  const lastDot = t.lastIndexOf('.');
+  const lastComma = t.lastIndexOf(',');
+  if (lastDot >= 0 && lastComma >= 0) {
+    const dec = lastDot > lastComma ? '.' : ',';
+    t = t.replace(dec === '.' ? /,/g : /\./g, '').replace(',', '.');
+  } else if (lastComma >= 0) {
+    t = /,\d{3}$/.test(t) && t.split(',').length > 2 ? t.replace(/,/g, '') : t.replace(',', '.');
+  }
+  if ((t.match(/\./g) ?? []).length > 1) t = t.replace(/\./g, ''); // "1.234.567"
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
 function amount(v: unknown): number | null {
-  if (typeof v === 'number' && Number.isFinite(v)) return toMinor(v);
-  if (typeof v === 'string') {
-    const n = Number(v.replace(/\s/g, '').replace(',', '.'));
-    return Number.isFinite(n) && v.trim() !== '' ? toMinor(n) : null;
+  if (typeof v === 'number' && Number.isFinite(v)) return toMinor(fixThousands(v));
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = parseMoneyString(v);
+    return n == null ? null : toMinor(fixThousands(n));
   }
   return null;
 }

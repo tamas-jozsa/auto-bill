@@ -119,7 +119,9 @@ export function contractFromText(text: string): string | null {
   for (const line of text.split('\n')) {
     if (/sorsz[aá]m|invoice|fatura|sz[aá]mlasz[aá]m/i.test(line)) continue;
     const m = CONTRACT_LABEL.exec(line);
-    if (m?.[1] && /\d{4,}/.test(m[1])) return normalizeContract(m[1]);
+    // PDF text often glues the next label on: "23091997Felhasználó neve" -> "23091997".
+    const token = m?.[1]?.replace(/(?<=\d)[A-Z]?[a-z].*$/, '');
+    if (token && /\d{4,}/.test(token)) return normalizeContract(token);
   }
   return null;
 }
