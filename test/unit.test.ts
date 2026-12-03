@@ -124,9 +124,42 @@ describe('email-only bills', async () => {
     expect(invoiceLinks(body)).toEqual(['https://zafirportal.hu/e-invoice/31a4c40d-1eb1-457d-8bb7-26be58f9b615']));
   it('falls back to stripped HTML', () =>
     expect(emailBodyText({ html: '<p>Összeg: <b>6056&nbsp;Ft</b></p><a href="https://x.hu/inv/1">link</a>' })).toContain('6056 Ft'));
+  it('decodes HTML entities in HTML-only emails', () => {
+    const html =
+      '<p>Azonos&iacute;t&oacute;: <strong>124218&nbsp;</strong></p><p>Sz&aacute;mla &ouml;sszege: <strong>11133&nbsp;</strong>Ft &Ouml;nnek, Vízmű, megőrz&eacute;s &#337; &#x171; &amp;oacute; &bogus;</p>';
+    const t = emailBodyText({ html });
+    expect(t).toContain('Azonosító: 124218');
+    expect(t).toContain('Számla összege: 11133 Ft Önnek, Vízmű, megőrzés ő ű &oacute; &bogus;');
+  });
+  it('decodes Hungarian double-acute entities', async () => {
+    const { decodeEntities } = await import('../src/intake');
+    expect(decodeEntities('&odblac;&Odblac;&udblac;&Udblac;')).toBe('őŐűŰ');
+  });
   it('normalizes Hungarian dates and Ft', () => {
     const f = normalizeExtraction({ due_date: '2026.06.15.', currency: 'Ft', amount: 6056 });
     expect([f.due_date, f.currency, f.amount]).toEqual(['2026-06-15', 'HUF', 605600]);
+  });
+});
+
+describe('AI output clean-up', async () => {
+  const { repairFromSource, contractFromText, knownContractsInText } = await import('../src/intake');
+  const src = 'Debreceni Vízmű Zártkörűen Működő Részvénytársaság\nÜdvözlettel, Debreceni Vízmű Zrt.';
+  it('restores accents garbled by the model', () => {
+    expect(repairFromSource('Debreceni Vízmù Zrt.', src)).toBe('Debreceni Vízmű Zrt.');
+    expect(repairFromSource('Debreceni Vízmù Zártkörüen Müködő Részvénytársaság', src)).toBe('Debreceni Vízmű Zártkörűen Működő Részvénytársaság');
+    expect(repairFromSource('EPAL', src)).toBe('EPAL');
+    expect(repairFromSource(null, src)).toBeNull();
+  });
+  it('reads labelled contract numbers, not invoice numbers', () => {
+    expect(contractFromText('Tisztelt X!\n2026.12.02. -én 124218 azonosítójú helyére\nAzonosító: 124218 4026 Debrecen\nSzámla sorszáma: 15857315-2026-11')).toBe('124218');
+    expect(contractFromText('Szerződéses folyószámla azonosító: 442420\nSzámla sorszáma: 15869968-2026-11')).toBe('442420');
+    expect(contractFromText('Számla sorszáma: 15869968-2026-11\nÖsszeg: 100 Ft')).toBeNull();
+  });
+  it('finds registered contract numbers as whole tokens', () => {
+    const t = 'a 572210 azonosítójú szerződésére, számla 15867576-2026-11';
+    expect(knownContractsInText(t, ['572210', '124218', '2026', '8002851/001'])).toEqual(['572210']);
+    expect(knownContractsInText('ref 15722101', ['572210'])).toEqual([]);
+    expect(knownContractsInText('Conta 8002851/001', ['8002851/001'])).toEqual(['8002851/001']);
   });
 });
 
