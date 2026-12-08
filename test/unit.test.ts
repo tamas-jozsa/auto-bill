@@ -152,6 +152,9 @@ describe('email-only bills', async () => {
       867900, 867900, 123456700, 123456, 123456, 1810, 1113300,
     ]);
   });
+  it('only accepts HUF and EUR', () => {
+    expect(['huf', '€', 'Ft', 'USD', 'GBP'].map((c) => normalizeExtraction({ currency: c }).currency)).toEqual(['HUF', 'EUR', 'HUF', null, null]);
+  });
   it('rounds HUF to whole forints', () => {
     expect(normalizeExtraction({ amount: 8679.4, currency: 'HUF' }).amount).toBe(867900);
     expect(normalizeExtraction({ amount: 18.1, currency: 'EUR' }).amount).toBe(1810);

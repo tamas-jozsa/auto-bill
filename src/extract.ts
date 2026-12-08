@@ -1,5 +1,5 @@
 import { roundForCurrency, toMinor } from './money';
-import { UTILITY_TYPES, type UtilityType } from './types';
+import { isCurrency, UTILITY_TYPES, type UtilityType } from './types';
 import { isDate, normalizeContract, nullIfEmpty } from './util';
 
 export interface Extracted {
@@ -156,7 +156,7 @@ export function normalizeExtraction(raw: unknown): Extracted {
       const a = amount(r.amount);
       return a == null ? null : roundForCurrency(a, currency);
     })(),
-    currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : null,
+    currency: isCurrency(currency) ? currency : null,
     issue_date: date(r.issue_date),
     due_date: date(r.due_date),
     period_start: date(r.period_start),

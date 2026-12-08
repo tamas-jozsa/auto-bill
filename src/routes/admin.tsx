@@ -23,6 +23,8 @@ import { applyCredits, ensureStatement, initialAutoLastMonth, nextAutoRun, pullB
 import {
   LINE_KIND_LABELS,
   RECURRING_KINDS,
+  CURRENCIES,
+  isCurrency,
   ROLE_LABELS,
   STATEMENT_STATUSES,
   STATUS_LABELS,
@@ -400,7 +402,9 @@ function LocationFields(p: { name?: string; address?: string | null; currency?: 
       </div>
       <div class="shrink" style="width:110px">
         <label>Pénznem</label>
-        <input name="currency" required maxlength={3} value={p.currency ?? 'EUR'} />
+        <select name="currency" required>
+          <Options values={CURRENCIES} selected={p.currency ?? 'HUF'} />
+        </select>
       </div>
     </div>
   );
@@ -409,13 +413,13 @@ function LocationFields(p: { name?: string; address?: string | null; currency?: 
 function parseLocationForm(f: Awaited<ReturnType<typeof form>>) {
   const name = field(f, 'name').slice(0, 100);
   const currency = field(f, 'currency').toUpperCase();
-  if (!name || !/^[A-Z]{3}$/.test(currency)) return null;
+  if (!name || !isCurrency(currency)) return null;
   return { name, address: nullIfEmpty(field(f, 'address')), currency };
 }
 
 admin.post('/locations', async (c) => {
   const v = parseLocationForm(await form(c));
-  if (!v) return redirect(c, '/admin/locations', { err: 'Név és 3 betűs pénznem szükséges' });
+  if (!v) return redirect(c, '/admin/locations', { err: 'Név és pénznem (HUF vagy EUR) szükséges' });
   const row = await first<{ id: number }>(
     c.env.DB,
     'INSERT INTO locations (name, address, currency) VALUES (?, ?, ?) RETURNING id',
@@ -712,7 +716,7 @@ admin.post('/locations/:id', async (c) => {
   const id = intParam(c, 'id');
   if (!id) return notFound(c);
   const v = parseLocationForm(await form(c));
-  if (!v) return redirect(c, `/admin/locations/${id}`, { err: 'Név és 3 betűs pénznem szükséges' });
+  if (!v) return redirect(c, `/admin/locations/${id}`, { err: 'Név és pénznem (HUF vagy EUR) szükséges' });
   await run(c.env.DB, 'UPDATE locations SET name = ?, address = ?, currency = ? WHERE id = ?', v.name, v.address, v.currency, id);
   return redirect(c, `/admin/locations/${id}`, { ok: 'Mentve' });
 });

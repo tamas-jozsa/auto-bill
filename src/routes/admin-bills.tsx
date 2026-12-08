@@ -3,7 +3,7 @@ import { getBill, getLocation, listBills, listLocations, run, statementOfBill, t
 import { ingestPdf, readStoredEmail, reextractBill } from '../intake';
 import { amountPlaceholder, minorToInput, parseAmount } from '../money';
 import { applyCredits, syncBillLine } from '../statements';
-import { BILL_STATUSES, STATUS_LABELS, UTILITY_LABELS, UTILITY_TYPES, type AppEnv, type Bill } from '../types';
+import { BILL_STATUSES, CURRENCIES, isCurrency, STATUS_LABELS, UTILITY_LABELS, UTILITY_TYPES, type AppEnv, type Bill } from '../types';
 import { Badge, Empty, Icon, KindIcon, Layout, Money, monthLabel, Options, PostButton, TableWrap } from '../ui/layout';
 import { isDate, normalizeContract, nullIfEmpty } from '../util';
 import { field, file, flash, form, intParam, notFound, redirect } from './common';
@@ -308,7 +308,9 @@ adminBills.get('/:id', async (c) => {
               </div>
               <div>
                 <label>Pénznem</label>
-                <input name="currency" value={bill.currency ?? location?.currency ?? ''} maxlength={3} />
+                <select name="currency">
+                  <Options values={CURRENCIES} selected={bill.currency ?? location?.currency ?? 'HUF'} />
+                </select>
               </div>
             </div>
             <label>Megjegyzés</label>
@@ -433,7 +435,7 @@ adminBills.post('/:id', async (c) => {
   if (locationId && !location) return redirect(c, back, { err: 'Ismeretlen ingatlan' });
 
   const currency = field(f, 'currency').toUpperCase() || null;
-  if (currency && !/^[A-Z]{3}$/.test(currency)) return redirect(c, back, { err: 'A pénznem 3 betűs kód legyen (pl. HUF, EUR)' });
+  if (currency && !isCurrency(currency)) return redirect(c, back, { err: 'A pénznem HUF vagy EUR lehet' });
   const amountRaw = field(f, 'amount');
   const amount = parseAmount(amountRaw, currency ?? location?.currency);
   if (amountRaw && amount == null) return redirect(c, back, { err: `Érvénytelen összeg: "${amountRaw}"` });

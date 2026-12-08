@@ -1,3 +1,6 @@
+export const CURRENCIES = ['HUF', 'EUR'] as const;
+export const isCurrency = (v: string | null | undefined): v is (typeof CURRENCIES)[number] => (CURRENCIES as readonly string[]).includes(v ?? '');
+
 export const UTILITY_TYPES = ['electricity', 'gas', 'water', 'internet', 'other'] as const;
 export type UtilityType = (typeof UTILITY_TYPES)[number];
 
