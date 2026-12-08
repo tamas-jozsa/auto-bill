@@ -10,13 +10,13 @@ import {
   getUser,
   listBills,
   listLocations,
-  listRecentStatements,
   listStatements,
   listStatementsOfLocation,
   listUsers,
   recurringOfLocation,
   run,
   tenantsOfLocation,
+  type StatementRow,
 } from '../db';
 import { amountPlaceholder, minorToInput, parseAmount } from '../money';
 import { applyCredits, ensureStatement, initialAutoLastMonth, nextAutoRun, pullBills } from '../statements';
@@ -34,7 +34,7 @@ import {
   type Location,
   type User,
 } from '../types';
-import { Avatar, Empty, Icon, KindIcon, Layout, Money, monthLabel, Options, PostButton, TableWrap } from '../ui/layout';
+import { Avatar, dateLabel, Empty, Icon, KindIcon, Layout, Money, monthLabel, Options, PostButton, TableWrap } from '../ui/layout';
 import { currentMonth, isMonth, normalizeContract, nullIfEmpty, parseList } from '../util';
 import { adminBills, BillTable } from './admin-bills';
 import { field, flash, form, intParam, notFound, redirect, type Ctx } from './common';
@@ -52,7 +52,7 @@ admin.get('/', async (c) => {
     countBills(db, 'pending_review'),
     countBills(db, 'duplicate'),
     listLocations(db),
-    listRecentStatements(db, 12),
+    listStatements(db),
     first<{ n: number }>(db, "SELECT count(*) AS n FROM bills WHERE location_id IS NULL AND status = 'pending_review'"),
     listUsers(db),
   ]);
@@ -65,6 +65,9 @@ admin.get('/', async (c) => {
   ]);
   const me = c.get('user');
   const tenants = users.filter((u) => u.role === 'tenant' && !u.banned);
+  const now = new Date();
+  // Newest first; drafts are not visible to tenants, so they don't count as billed.
+  const issued = statements.filter((s) => s.status !== 'draft');
   return c.html(
     <Layout title="Áttekintés" user={me} flash={flash(c)}>
       <div class="page-head">
@@ -161,14 +164,7 @@ admin.get('/', async (c) => {
         <div class="st-list">
           {locations.map((l) => (
             <a class="st-card" href={`/admin/locations/${l.id}`}>
-              <div class="top">
-                <KindIcon kind="rent" />
-                <span class="tag">{l.currency}</span>
-              </div>
-              <div>
-                <div class="m">{l.name}</div>
-                <div class="muted">{l.address ?? '\u00a0'}</div>
-              </div>
+              <LocationState location={l} statements={issued.filter((s) => s.location_id === l.id)} now={now} />
               <div class="foot">
                 <span></span>
                 <span class="go">
@@ -180,10 +176,55 @@ admin.get('/', async (c) => {
         </div>
       )}
       <h2>Legutóbbi elszámolások</h2>
-      <StatementTable rows={statements} showLocation />
+      <StatementTable rows={statements.slice(0, 12)} showLocation />
     </Layout>,
   );
 });
+
+/** Dashboard property card body: payment state of the issued statements and the automatic schedule. */
+function LocationState(p: { location: Location; statements: StatementRow[]; now: Date }) {
+  const awaiting = p.statements.filter((s) => s.status === 'sent');
+  const last = p.statements[0];
+  const next = nextAutoRun(p.location, p.now);
+  // The year only matters when the next run is in a later year.
+  const nextLabel = next && (next.startsWith(`${p.now.getUTCFullYear()}-`) ? dateLabel(next).replace(/^\d{4}\. /, '') : dateLabel(next));
+  return (
+    <>
+      <div class="top">
+        <KindIcon kind="rent" />
+        {awaiting.length > 0 ? (
+          <span class="badge pending_review">Fizetésre vár</span>
+        ) : last?.status === 'paid' ? (
+          <span class="badge paid">Rendezve</span>
+        ) : null}
+      </div>
+      <div>
+        <div class="m">{p.location.name}</div>
+        <div class="muted">{p.location.address ?? '\u00a0'}</div>
+      </div>
+      <div class="state">
+        {awaiting.length > 0 ? (
+          awaiting.map((s) => (
+            <div class="line">
+              <Icon name="send" size={14} /> {monthLabel(s.month)}: <b class="nowrap"><Money amount={s.total} currency={s.currency} /></b>
+            </div>
+          ))
+        ) : last ? (
+          <div class="line">
+            <Icon name="checkCircle" size={14} /> {monthLabel(last.month)} kifizetve
+          </div>
+        ) : (
+          <div class="line">Még nincs kiküldött elszámolás</div>
+        )}
+        {next && (
+          <div class="line">
+            <Icon name="clock" size={14} /> Automatikus: <b class="nowrap">{nextLabel}</b>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
 
 // --- statements list ---------------------------------------------------------
 

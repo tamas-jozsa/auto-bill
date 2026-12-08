@@ -256,6 +256,10 @@ table.bills td { font-size:14px; }
 .st-card .m { font-weight:700; font-size:16px; }
 .st-card .amt { font-size:26px; font-weight:800; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
 .st-card .foot { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:13px; }
+.st-card .foot { margin-top:auto; }
+.st-card .state { display:flex; flex-direction:column; gap:6px; font-size:13px; }
+.st-card .state .line { display:flex; align-items:center; gap:6px; color:var(--muted); flex-wrap:wrap; }
+.st-card .state b { color:var(--fg); font-weight:650; }
 .st-card .foot .go { color:var(--accent-2); display:flex; align-items:center; gap:4px; font-weight:600; }
 
 .loc-head { display:flex; gap:14px; align-items:center; margin:28px 0 14px; }
@@ -456,6 +460,12 @@ export function monthLabel(month: string): string {
   const m = /^(\d{4})-(\d{2})$/.exec(month);
   const name = m ? HU_MONTHS[Number(m[2]) - 1] : undefined;
   return m && name ? `${m[1]}. ${name}` : month;
+}
+
+/** "2026-12-10" -> "2026. december 10." */
+export function dateLabel(date: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+  return m ? `${monthLabel(`${m[1]}-${m[2]}`)} ${Number(m[3])}.` : date;
 }
 
 /** A POST button, optionally with a confirm() prompt. */
