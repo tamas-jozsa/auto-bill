@@ -241,8 +241,10 @@ a.chip:hover { background:rgba(255,255,255,.28); text-decoration:none; }
 .card.flush > .card-head h2 { margin:0; font-size:16px; }
 .doc { display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:600; padding:3px 10px; border-radius:999px; background:var(--surface-2); border:1px solid var(--line); color:var(--fg-2); }
 .nowrap { white-space:nowrap; }
-.clip { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.docs-cell { display:flex; gap:6px; flex-wrap:nowrap; align-items:center; white-space:nowrap; }
+.clamp2 { max-width:220px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; font-size:13px; }
+.docs-cell { display:flex; flex-direction:column; gap:4px; align-items:flex-start; white-space:nowrap; }
+table.bills th:not(.nowrap) { white-space:normal; }
+table.bills td { font-size:14px; }
 .doc:hover { border-color:var(--accent); color:var(--accent-2); text-decoration:none; }
 .doc .icon { width:14px; height:14px; }
 

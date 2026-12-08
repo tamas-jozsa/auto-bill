@@ -32,7 +32,7 @@ adminBills.get('/', async (c) => {
   });
   const locParam = location ? `&location=${location}` : '';
   return c.html(
-    <Layout title="Számlák" user={c.get('user')} flash={flash(c)} wide>
+    <Layout title="Számlák" user={c.get('user')} flash={flash(c)}>
       <div class="page-head">
         <h1>Számlák</h1>
         <a class="btn primary" href="/admin/bills/new">
@@ -94,15 +94,14 @@ export function BillTable(p: { bills: BillRow[]; back: string }) {
     );
   return (
     <TableWrap>
-    <table class="compact">
+    <table class="compact bills">
       <thead>
         <tr>
           <th>#</th>
-          <th>PDF / e-mail</th>
+          <th class="nowrap">PDF / e-mail</th>
           <th>Állapot</th>
           <th>Típus / szolgáltató</th>
-          <th>Ingatlan</th>
-          <th>Azonosító</th>
+          <th>Ingatlan / azonosító</th>
           <th class="num">Összeg</th>
           <th>Elszámolás</th>
           <th></th>
@@ -144,14 +143,16 @@ export function BillTable(p: { bills: BillRow[]; back: string }) {
                 <KindIcon kind={b.utility_type} small />
                 <div>
                   {UTILITY_LABELS[b.utility_type]}
-                  <div class="muted clip" title={b.provider ?? b.email_subject ?? ''}>
+                  <div class="muted clamp2" title={b.provider ?? b.email_subject ?? ''}>
                     {b.provider ?? b.email_subject ?? ''}
                   </div>
                 </div>
               </div>
             </td>
-            <td>{b.location_name ?? <span class="badge rejected">nincs ingatlan</span>}</td>
-            <td>{b.contract_number ?? '—'}</td>
+            <td>
+              {b.location_name ?? <span class="badge rejected">nincs ingatlan</span>}
+              {b.contract_number && <div class="muted">{b.contract_number}</div>}
+            </td>
             <td class="num">
               <Money amount={b.amount} currency={b.currency} />
             </td>
