@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { getBill, getLocation, listBills, listLocations, run, statementOfBill, type BillRow } from '../db';
 import { ingestPdf, readStoredEmail, reextractBill } from '../intake';
 import { amountPlaceholder, minorToInput, parseAmount } from '../money';
-import { applyCredits, syncBillLine } from '../statements';
+import { normalizeBillLines, syncBillLine } from '../statements';
 import { BILL_STATUSES, CURRENCIES, isCurrency, STATUS_LABELS, UTILITY_LABELS, UTILITY_TYPES, type AppEnv, type Bill } from '../types';
 import { Badge, Empty, Icon, KindIcon, Layout, Money, monthLabel, Options, PostButton, TableWrap } from '../ui/layout';
 import { isDate, normalizeContract, nullIfEmpty, safeReturn } from '../util';
@@ -642,7 +642,7 @@ adminBills.post('/:id/delete', async (c) => {
     c.env.DB.prepare('DELETE FROM line_items WHERE bill_id = ?').bind(bill.id),
     c.env.DB.prepare('DELETE FROM bills WHERE id = ?').bind(bill.id),
   ]);
-  if (statement) await applyCredits(c.env.DB, statement.location_id);
+  if (statement) await normalizeBillLines(c.env.DB, statement.location_id);
 
   // One e-mail can carry several PDFs (= several bills); keep the raw e-mail while others use it.
   const keys = [bill.pdf_key, bill.proof_key];

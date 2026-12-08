@@ -21,7 +21,7 @@ import {
   type StatementRow,
 } from '../db';
 import { amountPlaceholder, minorToInput, parseAmount } from '../money';
-import { applyCredits, ensureStatement, initialAutoLastMonth, nextAutoRun, pullBills } from '../statements';
+import { normalizeBillLines, ensureStatement, initialAutoLastMonth, nextAutoRun, pullBills } from '../statements';
 import {
   LINE_KIND_LABELS,
   RECURRING_KINDS,
@@ -372,7 +372,7 @@ admin.post('/lines/:id/delete', async (c) => {
   if (!line) return notFound(c);
   if (line.status !== 'draft') return redirect(c, `/statements/${line.statement_id}`, { err: 'Csak piszkozat módosítható' });
   await run(c.env.DB, 'DELETE FROM line_items WHERE id = ?', line.id);
-  await applyCredits(c.env.DB, line.location_id);
+  await normalizeBillLines(c.env.DB, line.location_id);
   return redirect(c, `/statements/${line.statement_id}`, { ok: 'Tétel törölve (az eltávolított számla a következő elszámolásba újra bekerülhet)' });
 });
 
@@ -390,7 +390,7 @@ admin.post('/statements/:id/status', async (c) => {
         ? "UPDATE statements SET status = 'paid', paid_at = datetime('now') WHERE id = ?"
         : "UPDATE statements SET status = 'draft', sent_at = NULL, paid_at = NULL WHERE id = ?";
   await run(c.env.DB, sql, st.id);
-  if (to === 'draft') await applyCredits(c.env.DB, st.location_id);
+  if (to === 'draft') await normalizeBillLines(c.env.DB, st.location_id);
   return redirect(c, `/statements/${st.id}`, { ok: `Elszámolás állapota: ${STATUS_LABELS[to] ?? to}` });
 });
 
@@ -399,7 +399,7 @@ admin.post('/statements/:id/delete', async (c) => {
   if (!st) return notFound(c);
   if (st.status !== 'draft') return redirect(c, `/statements/${st.id}`, { err: 'Csak piszkozat törölhető' });
   await run(c.env.DB, 'DELETE FROM statements WHERE id = ?', st.id);
-  await applyCredits(c.env.DB, st.location_id);
+  await normalizeBillLines(c.env.DB, st.location_id);
   return redirect(c, `/admin/locations/${st.location_id}`, { ok: `${st.month} piszkozat törölve` });
 });
 

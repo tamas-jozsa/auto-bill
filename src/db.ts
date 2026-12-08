@@ -131,7 +131,10 @@ export const listStatementsOfLocation = (db: D1Database, locationId: number, inc
 
 export interface LocationAccrual {
   location_id: number;
-  /** What the next statement will hold: draft lines + approved bills not on a statement (+ recurring items if no draft yet). */
+  /**
+   * What the next statement will hold: draft lines + approved bills not on a statement (+ recurring items if no draft yet).
+   * Negative bills count as 0: the provider deducts them from its own next bill.
+   */
   total: number;
   /** Bills included in `total`. */
   bills: number;
@@ -143,11 +146,11 @@ export const listLocationAccruals = (db: D1Database) =>
   all<LocationAccrual>(
     db,
     `WITH unbilled AS (
-       SELECT b.location_id, b.amount FROM bills b JOIN locations l ON l.id = b.location_id
+       SELECT b.location_id, max(b.amount, 0) AS amount FROM bills b JOIN locations l ON l.id = b.location_id
        WHERE b.status = 'approved' AND b.amount IS NOT NULL AND (b.currency IS NULL OR b.currency = l.currency)
          AND NOT EXISTS (SELECT 1 FROM line_items li WHERE li.bill_id = b.id)
      ), draft AS (
-       SELECT s.location_id, li.amount, li.bill_id FROM line_items li JOIN statements s ON s.id = li.statement_id WHERE s.status = 'draft'
+       SELECT s.location_id, CASE WHEN li.bill_id IS NULL THEN li.amount ELSE max(li.amount, 0) END AS amount, li.bill_id FROM line_items li JOIN statements s ON s.id = li.statement_id WHERE s.status = 'draft'
      )
      SELECT l.id AS location_id,
        COALESCE((SELECT sum(amount) FROM draft WHERE draft.location_id = l.id), 0)
