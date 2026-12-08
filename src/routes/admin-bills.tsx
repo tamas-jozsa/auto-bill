@@ -505,13 +505,11 @@ adminBills.post('/:id', async (c) => {
   }
   await syncBillLine(c.env.DB, updated);
 
-  if (status === 'approved' && bill.status !== 'approved') {
-    // Jump to the next bill waiting for review, if any.
-    const next = await c.env.DB.prepare("SELECT id FROM bills WHERE status = 'pending_review' ORDER BY id LIMIT 1").first<{ id: number }>();
-    if (next) return redirect(c, `/admin/bills/${next.id}`, { ok: `A(z) #${bill.id} számla jóváhagyva. Következő a sorban:` });
-    return redirect(c, '/admin/bills', { ok: `A(z) #${bill.id} számla jóváhagyva. Az ellenőrzési sor üres.` });
-  }
-  return redirect(c, back, { ok: status === 'rejected' ? 'Elutasítva' : 'Mentve' });
+  if (status === 'approved' && bill.status !== 'approved')
+    return redirect(c, '/admin/bills', { ok: `A(z) #${bill.id} számla jóváhagyva` });
+  if (status === 'rejected' && bill.status !== 'rejected')
+    return redirect(c, '/admin/bills', { ok: `A(z) #${bill.id} számla elutasítva` });
+  return redirect(c, back, { ok: 'Mentve' });
 });
 
 // One-click approval from the bill list; the bill must already have a property and an amount.
