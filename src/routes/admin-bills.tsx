@@ -281,7 +281,7 @@ adminBills.get('/:id', async (c) => {
               ))}
             </select>
             <label>
-              <input type="checkbox" name="remember_contract" value="1" checked={!bill.location_id} /> Az azonosító megjegyzése
+              <input type="checkbox" name="remember_contract" value="1" checked /> Az azonosító megjegyzése
               a kiválasztott ingatlanhoz
             </label>
             <div class="row">
