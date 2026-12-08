@@ -633,7 +633,7 @@ admin.get('/locations/:id', async (c) => {
       <AutoStatementForm location={location} base={base} />
 
       <h2>Számlák</h2>
-      <BillTable bills={bills} />
+      <BillTable bills={bills} back={base} />
 
       <form method="post" action={base} class="card" style="margin-top:16px">
         <h2>Ingatlan szerkesztése</h2>

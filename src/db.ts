@@ -63,7 +63,12 @@ export const recurringOfLocation = (db: D1Database, locationId: number) =>
 
 export const getBill = (db: D1Database, id: number) => first<Bill>(db, 'SELECT * FROM bills WHERE id = ?', id);
 
-export type BillRow = Bill & { location_name: string | null; statement_id: number | null; statement_month: string | null };
+export type BillRow = Bill & {
+  location_name: string | null;
+  location_currency: string | null;
+  statement_id: number | null;
+  statement_month: string | null;
+};
 
 export function listBills(db: D1Database, filter: { status?: string; locationId?: number; unassigned?: boolean }) {
   const where: string[] = [];
@@ -79,7 +84,7 @@ export function listBills(db: D1Database, filter: { status?: string; locationId?
   if (filter.unassigned) where.push('b.location_id IS NULL');
   return all<BillRow>(
     db,
-    `SELECT b.*, l.name AS location_name, s.id AS statement_id, s.month AS statement_month
+    `SELECT b.*, l.name AS location_name, l.currency AS location_currency, s.id AS statement_id, s.month AS statement_month
      FROM bills b
      LEFT JOIN locations l ON l.id = b.location_id
      LEFT JOIN line_items li ON li.bill_id = b.id

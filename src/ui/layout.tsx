@@ -162,6 +162,7 @@ input[type=file]::file-selector-button { font:inherit; font-weight:600; border:1
 
 /* buttons */
 button, .btn { font:inherit; font-weight:600; font-size:14px; padding:9px 16px; border-radius:var(--radius-sm); border:1px solid var(--line-2); background:var(--surface); cursor:pointer; color:var(--fg); display:inline-flex; align-items:center; gap:8px; line-height:1.2; transition:transform .1s, box-shadow .15s, background .15s, border-color .15s; white-space:nowrap; }
+button.sm, .btn.sm { padding:5px 11px; font-size:13px; gap:5px; border-radius:999px; }
 button:hover, .btn:hover { background:var(--surface-2); border-color:var(--muted); text-decoration:none; }
 button:active, .btn:active { transform:translateY(1px); }
 button.primary, .btn.primary { background:linear-gradient(180deg,var(--accent),var(--accent-2)); border-color:transparent; color:#fff; box-shadow:0 6px 16px -8px rgba(232,89,12,.8), inset 0 1px 0 rgba(255,255,255,.2); }

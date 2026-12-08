@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getBill, getLocation, listBills, listLocations, run, statementOfBill } from '../db';
+import { getBill, getLocation, listBills, listLocations, run, statementOfBill, type BillRow } from '../db';
 import { ingestPdf, readStoredEmail, reextractBill } from '../intake';
 import { amountPlaceholder, minorToInput, parseAmount } from '../money';
 import { applyCredits, syncBillLine } from '../statements';
@@ -70,12 +70,20 @@ adminBills.get('/', async (c) => {
           </noscript>
         </form>
       </div>
-      <BillTable bills={bills} />
+      <BillTable bills={bills} back={`/admin/bills?status=${status}${locParam}`} />
     </Layout>,
   );
 });
 
-export function BillTable(p: { bills: (Bill & { location_name: string | null; statement_id: number | null; statement_month: string | null })[] }) {
+/** Why a bill can't be approved straight from the list, or null if it can. */
+function approveBlocker(b: BillRow): string | null {
+  if (!b.location_id) return 'Nincs ingatlan';
+  if (b.amount == null) return 'Nincs összeg';
+  if (b.currency && b.location_currency && b.currency !== b.location_currency) return 'Eltérő pénznem';
+  return null;
+}
+
+export function BillTable(p: { bills: BillRow[]; back: string }) {
   if (p.bills.length === 0)
     return (
       <div class="card">
@@ -95,9 +103,9 @@ export function BillTable(p: { bills: (Bill & { location_name: string | null; st
           <th>Típus / szolgáltató</th>
           <th>Ingatlan</th>
           <th>Azonosító</th>
-          <th>Határidő</th>
           <th class="num">Összeg</th>
           <th>Elszámolás</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
@@ -140,11 +148,20 @@ export function BillTable(p: { bills: (Bill & { location_name: string | null; st
             </td>
             <td>{b.location_name ?? <span class="badge rejected">nincs ingatlan</span>}</td>
             <td>{b.contract_number ?? '—'}</td>
-            <td class="nowrap">{b.due_date ?? '—'}</td>
             <td class="num">
               <Money amount={b.amount} currency={b.currency} />
             </td>
             <td class="nowrap">{b.statement_id ? <a href={`/statements/${b.statement_id}`}>{b.statement_month && monthLabel(b.statement_month)}</a> : '—'}</td>
+            <td class="nowrap">
+              {b.status === 'pending_review' &&
+                (approveBlocker(b) ? (
+                  <a class="btn sm" href={`/admin/bills/${b.id}`} title={`${approveBlocker(b)} — nyissa meg a számlát`}>
+                    {approveBlocker(b)}
+                  </a>
+                ) : (
+                  <PostButton action={`/admin/bills/${b.id}/approve`} label="Elfogadás" cls="primary sm" icon="check" fields={{ back: p.back }} />
+                ))}
+            </td>
           </tr>
         ))}
       </tbody>
@@ -294,26 +311,6 @@ adminBills.get('/:id', async (c) => {
                 <input name="currency" value={bill.currency ?? location?.currency ?? ''} maxlength={3} />
               </div>
             </div>
-            <div class="row">
-              <div>
-                <label>Kiállítás dátuma</label>
-                <input type="date" name="issue_date" value={bill.issue_date ?? ''} />
-              </div>
-              <div>
-                <label>Fizetési határidő</label>
-                <input type="date" name="due_date" value={bill.due_date ?? ''} />
-              </div>
-            </div>
-            <div class="row">
-              <div>
-                <label>Időszak kezdete</label>
-                <input type="date" name="period_start" value={bill.period_start ?? ''} />
-              </div>
-              <div>
-                <label>Időszak vége</label>
-                <input type="date" name="period_end" value={bill.period_end ?? ''} />
-              </div>
-            </div>
             <label>Megjegyzés</label>
             <textarea name="notes" rows={2}>
               {bill.notes ?? ''}
@@ -435,13 +432,6 @@ adminBills.post('/:id', async (c) => {
   const location = locationId ? await getLocation(c.env.DB, locationId) : null;
   if (locationId && !location) return redirect(c, back, { err: 'Ismeretlen ingatlan' });
 
-
-  const dates: Record<string, string | null> = {};
-  for (const k of ['issue_date', 'due_date', 'period_start', 'period_end']) {
-    const v = field(f, k);
-    if (v && !isDate(v)) return redirect(c, back, { err: 'Érvénytelen dátum' });
-    dates[k] = v || null;
-  }
   const currency = field(f, 'currency').toUpperCase() || null;
   if (currency && !/^[A-Z]{3}$/.test(currency)) return redirect(c, back, { err: 'A pénznem 3 betűs kód legyen (pl. HUF, EUR)' });
   const amountRaw = field(f, 'amount');
@@ -470,18 +460,13 @@ adminBills.post('/:id', async (c) => {
     invoice_number: nullIfEmpty(field(f, 'invoice_number')),
     amount,
     currency: currency ?? location?.currency ?? null,
-    issue_date: dates.issue_date ?? null,
-    due_date: dates.due_date ?? null,
-    period_start: dates.period_start ?? null,
-    period_end: dates.period_end ?? null,
     notes: nullIfEmpty(field(f, 'notes')),
   };
 
   await run(
     c.env.DB,
     `UPDATE bills SET status = ?, location_id = ?, contract_number = ?, utility_type = ?, provider = ?, invoice_number = ?,
-       amount = ?, currency = ?, issue_date = ?, due_date = ?, period_start = ?, period_end = ?, notes = ?,
-       updated_at = datetime('now')
+       amount = ?, currency = ?, notes = ?, updated_at = datetime('now')
      WHERE id = ?`,
     updated.status,
     updated.location_id,
@@ -491,10 +476,6 @@ adminBills.post('/:id', async (c) => {
     updated.invoice_number,
     updated.amount,
     updated.currency,
-    updated.issue_date,
-    updated.due_date,
-    updated.period_start,
-    updated.period_end,
     updated.notes,
     bill.id,
   );
@@ -519,6 +500,27 @@ adminBills.post('/:id', async (c) => {
     return redirect(c, '/admin/bills', { ok: `A(z) #${bill.id} számla jóváhagyva. Az ellenőrzési sor üres.` });
   }
   return redirect(c, back, { ok: status === 'rejected' ? 'Elutasítva' : 'Mentve' });
+});
+
+// One-click approval from the bill list; the bill must already have a property and an amount.
+adminBills.post('/:id/approve', async (c) => {
+  const id = intParam(c, 'id');
+  const bill = id ? await getBill(c.env.DB, id) : null;
+  if (!bill) return notFound(c);
+  const f = await form(c);
+  const backRaw = field(f, 'back');
+  const back = backRaw.startsWith('/admin/') && !backRaw.startsWith('//') ? backRaw : '/admin/bills';
+  if (bill.status !== 'pending_review') return redirect(c, back, { err: `A(z) #${bill.id} számla már nem vár ellenőrzésre` });
+  const location = bill.location_id ? await getLocation(c.env.DB, bill.location_id) : null;
+  if (!location) return redirect(c, back, { err: `A(z) #${bill.id} számlához előbb válasszon ingatlant` });
+  if (bill.amount == null) return redirect(c, back, { err: `A(z) #${bill.id} számlán nincs összeg` });
+  const currency = bill.currency ?? location.currency;
+  if (currency !== location.currency)
+    return redirect(c, back, { err: `A(z) #${bill.id} számla pénzneme (${currency}) nem egyezik az ingatlanéval (${location.currency})` });
+  const updated: Bill = { ...bill, status: 'approved', currency };
+  await run(c.env.DB, "UPDATE bills SET status = 'approved', currency = ?, updated_at = datetime('now') WHERE id = ?", currency, bill.id);
+  await syncBillLine(c.env.DB, updated);
+  return redirect(c, back, { ok: `A(z) #${bill.id} számla elfogadva` });
 });
 
 adminBills.post('/:id/payment', async (c) => {

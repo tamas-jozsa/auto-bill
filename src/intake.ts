@@ -68,7 +68,7 @@ export async function reextractBill(env: Env, bill: { id: number; pdf_key: strin
   const loc = await resolveLocation(env.DB, fields);
   await env.DB.prepare(
     `UPDATE bills SET contract_number = ?, utility_type = ?, provider = ?, invoice_number = ?, amount = ?,
-       currency = ?, issue_date = ?, due_date = ?, period_start = ?, period_end = ?, notes = ?,
+       currency = ?, notes = ?,
        location_id = COALESCE(?, location_id), extraction = ?, status = 'pending_review', updated_at = datetime('now')
      WHERE id = ?`,
   )
@@ -79,10 +79,6 @@ export async function reextractBill(env: Env, bill: { id: number; pdf_key: strin
       fields.invoice_number,
       fields.amount,
       fields.currency,
-      fields.issue_date,
-      fields.due_date,
-      fields.period_start,
-      fields.period_end,
       fields.notes,
       loc.locationId,
       JSON.stringify({ model: env.AI_MODEL, raw }),
