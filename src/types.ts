@@ -128,7 +128,7 @@ export const LINE_KIND_LABELS: Record<LineKind, string> = {
   utility: 'Rezsi',
   rent: 'Bérleti díj',
   condo_fee: 'Közös költség',
-  adjustment: 'Korrekció',
+  adjustment: 'Egyéb',
 };
 
 export const STATUS_LABELS: Record<string, string> = {

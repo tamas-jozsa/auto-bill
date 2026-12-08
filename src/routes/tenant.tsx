@@ -342,7 +342,7 @@ tenant.get('/statements/:id', async (c) => {
             <div>
               <label>Típus</label>
               <select name="kind">
-                <option value="adjustment">Korrekció</option>
+                <option value="adjustment">Egyéb</option>
                 <option value="rent">Bérleti díj</option>
                 <option value="condo_fee">Közös költség</option>
               </select>

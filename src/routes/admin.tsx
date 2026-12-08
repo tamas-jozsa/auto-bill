@@ -495,10 +495,10 @@ admin.get('/locations/:id', async (c) => {
                     <div class="cell">
                       <KindIcon kind={r.kind} small />
                       <div>
-                        {LINE_KIND_LABELS[r.kind]}
+                        {r.description}
                         {(r.description !== LINE_KIND_LABELS[r.kind] || !r.active) && (
                           <div class="muted">
-                            {[r.description !== LINE_KIND_LABELS[r.kind] && r.description, !r.active && 'szüneteltetve'].filter(Boolean).join(' · ')}
+                            {[r.description !== LINE_KIND_LABELS[r.kind] && LINE_KIND_LABELS[r.kind], !r.active && 'szüneteltetve'].filter(Boolean).join(' · ')}
                           </div>
                         )}
                       </div>
@@ -521,6 +521,10 @@ admin.get('/locations/:id', async (c) => {
               <select name="kind">
                 <Options values={RECURRING_KINDS} labels={LINE_KIND_LABELS} />
               </select>
+            </div>
+            <div style="flex:2">
+              <label>Leírás (nem kötelező)</label>
+              <input name="description" maxlength={300} placeholder="pl. Havi bérleti díj" />
             </div>
             <div>
               <label>Összeg ({location.currency})</label>
@@ -738,8 +742,8 @@ admin.post('/locations/:id/recurring', async (c) => {
   const amount = parseAmount(field(f, 'amount'), loc.currency);
   if (!(RECURRING_KINDS as readonly string[]).includes(kind) || amount == null)
     return redirect(c, `/admin/locations/${id}`, { err: 'Típus és érvényes összeg szükséges' });
-  // The type is the description; it is what tenants see on their statement.
-  const description = LINE_KIND_LABELS[kind as keyof typeof LINE_KIND_LABELS];
+  // Tenants see the description on their statement; without one, the type is used.
+  const description = field(f, 'description').trim().slice(0, 300) || LINE_KIND_LABELS[kind as keyof typeof LINE_KIND_LABELS];
   await run(c.env.DB, 'INSERT INTO recurring_items (location_id, kind, description, amount) VALUES (?, ?, ?, ?)', id, kind, description, amount);
   return redirect(c, `/admin/locations/${id}`, { ok: `Hozzáadva: ${description} (${minorToInput(amount, loc.currency)} ${loc.currency})` });
 });
