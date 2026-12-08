@@ -32,7 +32,7 @@ adminBills.get('/', async (c) => {
   });
   const locParam = location ? `&location=${location}` : '';
   return c.html(
-    <Layout title="Számlák" user={c.get('user')} flash={flash(c)}>
+    <Layout title="Számlák" user={c.get('user')} flash={flash(c)} wide>
       <div class="page-head">
         <h1>Számlák</h1>
         <a class="btn primary" href="/admin/bills/new">
@@ -98,7 +98,7 @@ export function BillTable(p: { bills: BillRow[]; back: string }) {
       <thead>
         <tr>
           <th>#</th>
-          <th>PDF</th>
+          <th>PDF / e-mail</th>
           <th>Állapot</th>
           <th>Típus / szolgáltató</th>
           <th>Ingatlan</th>
@@ -121,6 +121,10 @@ export function BillTable(p: { bills: BillRow[]; back: string }) {
                 {b.pdf_key ? (
                   <a class="doc" href={`/files/bills/${b.id}/pdf`} target="_blank" rel="noopener" title="Számla PDF megnyitása új lapon">
                     <Icon name="file" /> PDF
+                  </a>
+                ) : b.raw_email_key ? (
+                  <a class="doc" href={`/files/bills/${b.id}/email`} target="_blank" rel="noopener" title="Eredeti e-mail megnyitása új lapon">
+                    <Icon name="mail" /> E-mail
                   </a>
                 ) : (
                   <span class="muted">—</span>
@@ -355,9 +359,14 @@ adminBills.get('/:id', async (c) => {
             </div>
             <div class="actions">
               {bill.raw_email_key && (
-                <a class="btn" href={`/files/bills/${bill.id}/raw`}>
-                  Eredeti e-mail letöltése
-                </a>
+                <>
+                  <a class="btn" href={`/files/bills/${bill.id}/email`} target="_blank" rel="noopener">
+                    <Icon name="mail" size={16} /> Eredeti e-mail megnyitása
+                  </a>
+                  <a class="btn" href={`/files/bills/${bill.id}/raw`}>
+                    Letöltés (.eml)
+                  </a>
+                </>
               )}
               {(bill.pdf_key || bill.raw_email_key) && (
                 <PostButton action={`/admin/bills/${bill.id}/reextract`} label="Adatkinyerés újrafuttatása" confirm="Felülírja a mezőket egy új AI-feldolgozással?" />
