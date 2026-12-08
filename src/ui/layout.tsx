@@ -177,7 +177,10 @@ button.link.plain { color:var(--link); }
 /* split / pdf */
 iframe.pdf { width:100%; height:80vh; border:1px solid var(--line); border-radius:var(--radius); background:#fff; box-shadow:var(--shadow); }
 .split { display:grid; grid-template-columns:minmax(320px,440px) 1fr; gap:18px; align-items:start; }
-@media (max-width:860px) { .split { grid-template-columns:1fr; } iframe.pdf { height:60vh; } }
+body.wide header.top .in, body.wide main, body.wide footer.site { max-width:none; padding-left:16px; padding-right:16px; }
+body.wide main { padding-top:18px; }
+body.wide iframe.pdf { height:calc(100vh - 92px); position:sticky; top:76px; }
+@media (max-width:860px) { .split { grid-template-columns:1fr; } iframe.pdf, body.wide iframe.pdf { height:75vh; position:static; } }
 
 /* preview banner */
 .preview { background:linear-gradient(90deg,#4f46e5,#7c3aed); color:#fff; }
@@ -338,6 +341,8 @@ export function Layout(props: {
   /** Set when an admin is previewing the site as `user`. */
   impersonator?: User;
   flash?: { ok?: string; err?: string };
+  /** Use (almost) the full window width, e.g. for pages with a PDF preview. */
+  wide?: boolean;
   children: Child;
 }) {
   const admin = props.user?.role === 'admin';
@@ -354,7 +359,7 @@ export function Layout(props: {
         <script dangerouslySetInnerHTML={{ __html: HEAD_SCRIPT }} />
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
       </head>
-      <body>
+      <body class={props.wide ? 'wide' : undefined}>
         {props.impersonator && (
           <div class="preview">
             <div class="in">

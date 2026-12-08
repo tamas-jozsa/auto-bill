@@ -209,7 +209,7 @@ adminBills.get('/:id', async (c) => {
   }
 
   return c.html(
-    <Layout title={`Számla ${bill.id}`} user={c.get('user')} flash={flash(c)}>
+    <Layout title={`Számla ${bill.id}`} user={c.get('user')} flash={flash(c)} wide>
       <a class="back" href="/admin/bills">
         <Icon name="arrowLeft" size={16} /> Számlák
       </a>
@@ -385,7 +385,7 @@ adminBills.get('/:id', async (c) => {
         </div>
         <div>
           {bill.pdf_key ? (
-            <iframe class="pdf" src={`/files/bills/${bill.id}/pdf`} title="Számla PDF"></iframe>
+            <iframe class="pdf" src={`/files/bills/${bill.id}/pdf#view=FitH`} title="Számla PDF"></iframe>
           ) : (
             <>
               <form method="post" action={`/admin/bills/${bill.id}/pdf`} enctype="multipart/form-data" class="card">
