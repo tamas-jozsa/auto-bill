@@ -5,7 +5,7 @@ import { amountPlaceholder, minorToInput, parseAmount } from '../money';
 import { applyCredits, syncBillLine } from '../statements';
 import { BILL_STATUSES, CURRENCIES, isCurrency, STATUS_LABELS, UTILITY_LABELS, UTILITY_TYPES, type AppEnv, type Bill } from '../types';
 import { Badge, Empty, Icon, KindIcon, Layout, Money, monthLabel, Options, PostButton, TableWrap } from '../ui/layout';
-import { isDate, normalizeContract, nullIfEmpty } from '../util';
+import { isDate, normalizeContract, nullIfEmpty, safeReturn } from '../util';
 import { field, file, flash, form, intParam, notFound, redirect } from './common';
 
 export const adminBills = new Hono<AppEnv>();
@@ -76,6 +76,34 @@ adminBills.get('/', async (c) => {
 });
 
 /** Why a bill can't be approved straight from the list, or null if it can. */
+function refererPath(referer: string | undefined, requestUrl: string): string | null {
+  if (!referer) return null;
+  try {
+    const u = new URL(referer);
+    return u.host === new URL(requestUrl).host ? u.pathname + u.search : null;
+  } catch {
+    return null;
+  }
+}
+
+function returnLabel(ret: string): string {
+  const path = ret.split('?')[0] ?? ret;
+  if (path === '/admin') return 'Áttekintés';
+  if (path.startsWith('/admin/bills')) return 'Számlák';
+  if (/^\/admin\/locations\/\d+/.test(path)) return 'Ingatlan';
+  if (path.startsWith('/admin/locations')) return 'Ingatlanok';
+  if (path.startsWith('/admin/statements')) return 'Elszámolások';
+  if (path.startsWith('/statements/')) return 'Elszámolás';
+  return 'Vissza';
+}
+
+/** The bill page, carrying the return target along so it survives in-page actions. */
+function billPage(id: number, ret: string): string {
+  return ret === '/admin/bills' ? `/admin/bills/${id}` : `/admin/bills/${id}?return=${encodeURIComponent(ret)}`;
+}
+
+const formReturn = (f: Awaited<ReturnType<typeof form>>) => safeReturn(field(f, 'return')) ?? '/admin/bills';
+
 function approveBlocker(b: BillRow): string | null {
   if (!b.location_id) return 'Nincs ingatlan';
   if (b.amount == null) return 'Nincs összeg';
@@ -221,6 +249,7 @@ adminBills.get('/:id', async (c) => {
     statementOfBill(c.env.DB, bill.id),
     !bill.pdf_key && bill.raw_email_key ? readStoredEmail(c.env, bill.raw_email_key).catch(() => null) : null,
   ]);
+  const ret = safeReturn(c.req.query('return')) ?? safeReturn(refererPath(c.req.header('referer'), c.req.url)) ?? '/admin/bills';
   const location = locations.find((l) => l.id === bill.location_id);
   const currencyMismatch = location && bill.currency && bill.currency !== location.currency;
   let extraction: string | null = null;
@@ -232,8 +261,8 @@ adminBills.get('/:id', async (c) => {
 
   return c.html(
     <Layout title={`Számla ${bill.id}`} user={c.get('user')} flash={flash(c)} wide>
-      <a class="back" href="/admin/bills">
-        <Icon name="arrowLeft" size={16} /> Számlák
+      <a class="back" href={ret}>
+        <Icon name="arrowLeft" size={16} /> {returnLabel(ret)}
       </a>
       <div class="page-head">
         <div style="display:flex;gap:14px;align-items:center">
@@ -271,6 +300,7 @@ adminBills.get('/:id', async (c) => {
             </div>
           )}
           <form method="post" action={`/admin/bills/${bill.id}`} class="card">
+            <input type="hidden" name="return" value={ret} />
             <label>Ingatlan</label>
             <select name="location_id">
               <option value="">— nincs hozzárendelve —</option>
@@ -335,6 +365,7 @@ adminBills.get('/:id', async (c) => {
           </form>
 
           <form method="post" action={`/admin/bills/${bill.id}/payment`} enctype="multipart/form-data" class="card">
+            <input type="hidden" name="return" value={ret} />
             <h2 style="margin-top:0">Befizetés</h2>
             <label>Fizetés dátuma</label>
             <input type="date" name="paid_at" value={bill.paid_at ?? ''} />
@@ -370,7 +401,7 @@ adminBills.get('/:id', async (c) => {
                 </>
               )}
               {(bill.pdf_key || bill.raw_email_key) && (
-                <PostButton action={`/admin/bills/${bill.id}/reextract`} label="Adatkinyerés újrafuttatása" confirm="Felülírja a mezőket egy új AI-feldolgozással?" />
+                <PostButton action={`/admin/bills/${bill.id}/reextract`} label="Adatkinyerés újrafuttatása" fields={{ return: ret }} confirm="Felülírja a mezőket egy új AI-feldolgozással?" />
               )}
               {statement && statement.status !== 'draft' ? (
                 <span class="muted">Kiküldött elszámoláson szerepel, ezért nem törölhető (előbb állítsa vissza az elszámolást piszkozatra).</span>
@@ -378,6 +409,7 @@ adminBills.get('/:id', async (c) => {
                 <PostButton
                   action={`/admin/bills/${bill.id}/delete`}
                   label="Számla végleges törlése"
+                  fields={{ return: ret }}
                   cls="danger"
                   icon="trash"
                   confirm={`Véglegesen törli a(z) #${bill.id} számlát a PDF-fel, igazolással és az eredeti e-maillel együtt?${statement ? ' A piszkozat elszámolásból is kikerül.' : ''} Ez nem vonható vissza.`}
@@ -398,6 +430,7 @@ adminBills.get('/:id', async (c) => {
           ) : (
             <>
               <form method="post" action={`/admin/bills/${bill.id}/pdf`} enctype="multipart/form-data" class="card">
+                <input type="hidden" name="return" value={ret} />
                 <h3>
                   <Icon name="file" size={16} /> Ehhez a számlához nincs PDF
                 </h3>
@@ -438,7 +471,8 @@ adminBills.post('/:id', async (c) => {
   if (!bill) return notFound(c);
   const f = await form(c);
   const action = field(f, 'action') || 'save';
-  const back = `/admin/bills/${bill.id}`;
+  const ret = formReturn(f);
+  const back = billPage(bill.id, ret);
 
   const locationId = Number(field(f, 'location_id')) || null;
   const location = locationId ? await getLocation(c.env.DB, locationId) : null;
@@ -505,11 +539,8 @@ adminBills.post('/:id', async (c) => {
   }
   await syncBillLine(c.env.DB, updated);
 
-  if (status === 'approved' && bill.status !== 'approved')
-    return redirect(c, '/admin/bills', { ok: `A(z) #${bill.id} számla jóváhagyva` });
-  if (status === 'rejected' && bill.status !== 'rejected')
-    return redirect(c, '/admin/bills', { ok: `A(z) #${bill.id} számla elutasítva` });
-  return redirect(c, back, { ok: 'Mentve' });
+  const done = status === 'approved' && bill.status !== 'approved' ? 'jóváhagyva' : status === 'rejected' && bill.status !== 'rejected' ? 'elutasítva' : 'mentve';
+  return redirect(c, ret, { ok: `A(z) #${bill.id} számla ${done}` });
 });
 
 // One-click approval from the bill list; the bill must already have a property and an amount.
@@ -537,8 +568,8 @@ adminBills.post('/:id/payment', async (c) => {
   const id = intParam(c, 'id');
   const bill = id ? await getBill(c.env.DB, id) : null;
   if (!bill) return notFound(c);
-  const back = `/admin/bills/${bill.id}`;
   const f = await form(c);
+  const back = billPage(bill.id, formReturn(f));
   const paidAt = field(f, 'paid_at');
   if (paidAt && !isDate(paidAt)) return redirect(c, back, { err: 'Érvénytelen fizetési dátum' });
 
@@ -566,22 +597,24 @@ adminBills.post('/:id/reextract', async (c) => {
   const id = intParam(c, 'id');
   const bill = id ? await getBill(c.env.DB, id) : null;
   if (!bill || (!bill.pdf_key && !bill.raw_email_key)) return notFound(c);
+  const back = billPage(bill.id, formReturn(await form(c)));
   try {
     await reextractBill(c.env, bill);
   } catch (err) {
-    return redirect(c, `/admin/bills/${bill.id}`, { err: `Az adatkinyerés nem sikerült: ${String(err).slice(0, 200)}` });
+    return redirect(c, back, { err: `Az adatkinyerés nem sikerült: ${String(err).slice(0, 200)}` });
   }
   const updated = await getBill(c.env.DB, bill.id);
   if (updated) await syncBillLine(c.env.DB, updated);
-  return redirect(c, `/admin/bills/${bill.id}`, { ok: 'Mezők újra kinyerve — ellenőrizze őket.' });
+  return redirect(c, back, { ok: 'Mezők újra kinyerve — ellenőrizze őket.' });
 });
 
 adminBills.post('/:id/pdf', async (c) => {
   const id = intParam(c, 'id');
   const bill = id ? await getBill(c.env.DB, id) : null;
   if (!bill) return notFound(c);
-  const back = `/admin/bills/${bill.id}`;
-  const pdf = file(await form(c), 'file');
+  const f = await form(c);
+  const back = billPage(bill.id, formReturn(f));
+  const pdf = file(f, 'file');
   if (!pdf) return redirect(c, back, { err: 'Válasszon PDF fájlt' });
   if (pdf.size > MAX_UPLOAD) return redirect(c, back, { err: 'A fájl nagyobb 20 MB-nál' });
   const bytes = await pdf.arrayBuffer();
@@ -600,9 +633,10 @@ adminBills.post('/:id/delete', async (c) => {
   const id = intParam(c, 'id');
   const bill = id ? await getBill(c.env.DB, id) : null;
   if (!bill) return notFound(c);
+  const ret = formReturn(await form(c));
   const statement = await statementOfBill(c.env.DB, bill.id);
   if (statement && statement.status !== 'draft')
-    return redirect(c, `/admin/bills/${bill.id}`, { err: 'Kiküldött vagy fizetett elszámoláson szereplő számla nem törölhető' });
+    return redirect(c, billPage(bill.id, ret), { err: 'Kiküldött vagy fizetett elszámoláson szereplő számla nem törölhető' });
 
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM line_items WHERE bill_id = ?').bind(bill.id),
@@ -618,5 +652,5 @@ adminBills.post('/:id/delete', async (c) => {
   }
   const toDelete = keys.filter((k): k is string => !!k);
   if (toDelete.length) await c.env.FILES.delete(toDelete);
-  return redirect(c, '/admin/bills?status=all', { ok: `A(z) #${bill.id} számla törölve` });
+  return redirect(c, ret, { ok: `A(z) #${bill.id} számla törölve` });
 });

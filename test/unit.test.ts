@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeExtraction, parseModelOutput } from '../src/extract';
 import { formatMoney, minorToInput, parseAmount } from '../src/money';
 import { utilityLineDescription } from '../src/statements';
-import { isDate, isMonth, normalizeContract, senderAllowed } from '../src/util';
+import { isDate, isMonth, normalizeContract, safeReturn, senderAllowed } from '../src/util';
 
 describe('parseAmount', () => {
   it.each([
@@ -226,4 +226,18 @@ describe('automatic monthly statements', async () => {
     expect(nextAutoRun({ auto_day: 28, auto_last_month: last }, d('2026-11-25'))).toBe('2026-11-28');
   });
   it('rolls over the year', () => expect(nextAutoRun({ auto_day: 5, auto_last_month: '2026-12' }, d('2026-12-20'))).toBe('2027-01-05'));
+});
+
+describe('safeReturn', () => {
+  it.each([
+    ['/admin/bills?status=all&location=2', '/admin/bills?status=all&location=2'],
+    ['/admin/bills?status=all&ok=x&err=y', '/admin/bills?status=all'],
+    ['/admin/locations/3', '/admin/locations/3'],
+    ['/admin', '/admin'],
+    ['/statements/12', '/statements/12'],
+  ])('keeps %s', (raw, want) => expect(safeReturn(raw)).toBe(want));
+  it.each(['', 'https://evil.example/admin', '//evil.example/admin', '/\\evil.example', '/admin/bills/5', '/admin/bills/5?return=x', '/admin/bills/new', '/me', '/files/bills/1/pdf', 'admin/bills'])(
+    'rejects %s',
+    (raw) => expect(safeReturn(raw)).toBeNull(),
+  );
 });

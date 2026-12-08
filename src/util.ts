@@ -46,3 +46,22 @@ export function nullIfEmpty(s: string | null | undefined): string | null {
   const t = s?.trim();
   return t ? t : null;
 }
+
+/**
+ * Where to go once the admin is done with a bill: the same-site admin or statement page they came from.
+ * Bill pages themselves (and the upload form) are excluded so redirects never loop.
+ */
+export function safeReturn(raw: string | null | undefined): string | null {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\')) return null;
+  let url: URL;
+  try {
+    url = new URL(raw, 'https://x.invalid');
+  } catch {
+    return null;
+  }
+  if (url.origin !== 'https://x.invalid') return null;
+  if (!/^\/(admin|statements)(\/|$)/.test(url.pathname) || /^\/admin\/bills\/(\d+|new)(\/|$)/.test(url.pathname)) return null;
+  url.searchParams.delete('ok');
+  url.searchParams.delete('err');
+  return url.pathname + url.search;
+}
