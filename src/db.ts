@@ -129,6 +129,37 @@ export const listStatementsOfLocation = (db: D1Database, locationId: number, inc
     locationId,
   );
 
+export interface LocationAccrual {
+  location_id: number;
+  /** What the next statement will hold: draft lines + approved bills not on a statement (+ recurring items if no draft yet). */
+  total: number;
+  /** Bills included in `total`. */
+  bills: number;
+  pending: number;
+}
+
+/** Per property: costs gathered so far for the next statement. */
+export const listLocationAccruals = (db: D1Database) =>
+  all<LocationAccrual>(
+    db,
+    `WITH unbilled AS (
+       SELECT b.location_id, b.amount FROM bills b JOIN locations l ON l.id = b.location_id
+       WHERE b.status = 'approved' AND b.amount IS NOT NULL AND (b.currency IS NULL OR b.currency = l.currency)
+         AND NOT EXISTS (SELECT 1 FROM line_items li WHERE li.bill_id = b.id)
+     ), draft AS (
+       SELECT s.location_id, li.amount, li.bill_id FROM line_items li JOIN statements s ON s.id = li.statement_id WHERE s.status = 'draft'
+     )
+     SELECT l.id AS location_id,
+       COALESCE((SELECT sum(amount) FROM draft WHERE draft.location_id = l.id), 0)
+         + COALESCE((SELECT sum(amount) FROM unbilled WHERE unbilled.location_id = l.id), 0)
+         + CASE WHEN EXISTS (SELECT 1 FROM statements s WHERE s.location_id = l.id AND s.status = 'draft') THEN 0
+                ELSE COALESCE((SELECT sum(amount) FROM recurring_items r WHERE r.location_id = l.id AND r.active = 1), 0) END AS total,
+       (SELECT count(*) FROM draft WHERE draft.location_id = l.id AND draft.bill_id IS NOT NULL)
+         + (SELECT count(*) FROM unbilled WHERE unbilled.location_id = l.id) AS bills,
+       (SELECT count(*) FROM bills b WHERE b.location_id = l.id AND b.status = 'pending_review') AS pending
+     FROM locations l`,
+  );
+
 export const listRecentStatements = (db: D1Database, limit = 10) =>
   all<StatementRow>(db, `${STATEMENT_ROW_SQL} ORDER BY s.month DESC, l.name LIMIT ?`, limit);
 

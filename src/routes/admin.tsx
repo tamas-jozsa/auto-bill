@@ -9,6 +9,7 @@ import {
   getStatement,
   getUser,
   listBills,
+  listLocationAccruals,
   listLocations,
   listStatements,
   listStatementsOfLocation,
@@ -16,6 +17,7 @@ import {
   recurringOfLocation,
   run,
   tenantsOfLocation,
+  type LocationAccrual,
   type StatementRow,
 } from '../db';
 import { amountPlaceholder, minorToInput, parseAmount } from '../money';
@@ -34,7 +36,7 @@ import {
   type Location,
   type User,
 } from '../types';
-import { Avatar, dateLabel, Empty, Icon, KindIcon, Layout, Money, monthLabel, Options, PostButton, TableWrap } from '../ui/layout';
+import { Avatar, dateLabel, DuePill, Empty, Icon, KindIcon, Layout, Money, monthLabel, Options, PostButton, TableWrap } from '../ui/layout';
 import { currentMonth, isMonth, normalizeContract, nullIfEmpty, parseList } from '../util';
 import { adminBills, BillTable } from './admin-bills';
 import { field, flash, form, intParam, notFound, redirect, type Ctx } from './common';
@@ -48,13 +50,14 @@ admin.route('/bills', adminBills);
 
 admin.get('/', async (c) => {
   const db = c.env.DB;
-  const [pending, duplicates, locations, statements, unassigned, users] = await Promise.all([
+  const [pending, duplicates, locations, statements, unassigned, users, accruals] = await Promise.all([
     countBills(db, 'pending_review'),
     countBills(db, 'duplicate'),
     listLocations(db),
     listStatements(db),
     first<{ n: number }>(db, "SELECT count(*) AS n FROM bills WHERE location_id IS NULL AND status = 'pending_review'"),
     listUsers(db),
+    listLocationAccruals(db),
   ]);
   const [unbilled, awaiting] = await Promise.all([
     first<{ n: number }>(
@@ -164,7 +167,12 @@ admin.get('/', async (c) => {
         <div class="st-list">
           {locations.map((l) => (
             <a class="st-card" href={`/admin/locations/${l.id}`}>
-              <LocationState location={l} statements={issued.filter((s) => s.location_id === l.id)} now={now} />
+              <LocationState
+                location={l}
+                statements={issued.filter((s) => s.location_id === l.id)}
+                accrual={accruals.find((a) => a.location_id === l.id)}
+                now={now}
+              />
               <div class="foot">
                 <span></span>
                 <span class="go">
@@ -182,7 +190,8 @@ admin.get('/', async (c) => {
 });
 
 /** Dashboard property card body: payment state of the issued statements and the automatic schedule. */
-function LocationState(p: { location: Location; statements: StatementRow[]; now: Date }) {
+function LocationState(p: { location: Location; statements: StatementRow[]; accrual?: LocationAccrual; now: Date }) {
+  const acc = p.accrual;
   const awaiting = p.statements.filter((s) => s.status === 'sent');
   const last = p.statements[0];
   const next = nextAutoRun(p.location, p.now);
@@ -216,9 +225,22 @@ function LocationState(p: { location: Location; statements: StatementRow[]; now:
         ) : (
           <div class="line">Még nincs kiküldött elszámolás</div>
         )}
+        {acc && (acc.total !== 0 || acc.pending > 0) && (
+          <div class="line">
+            <Icon name="receipt" size={14} /> Eddig összegyűlt:{' '}
+            <b class="nowrap">
+              <Money amount={acc.total} currency={p.location.currency} />
+            </b>
+            {(acc.bills > 0 || acc.pending > 0) && (
+              <span class="muted">
+                ({[acc.bills > 0 && `${acc.bills} számla`, acc.pending > 0 && `+${acc.pending} ellenőrzésre vár`].filter(Boolean).join(', ')})
+              </span>
+            )}
+          </div>
+        )}
         {next && (
           <div class="line">
-            <Icon name="clock" size={14} /> Automatikus: <b class="nowrap">{nextLabel}</b>
+            <Icon name="clock" size={14} /> Automatikus: <b class="nowrap">{nextLabel}</b> <DuePill date={next} now={p.now} />
           </div>
         )}
       </div>
@@ -476,14 +498,16 @@ admin.get('/locations/:id', async (c) => {
   const location = id ? await getLocation(c.env.DB, id) : null;
   if (!location) return notFound(c);
   const db = c.env.DB;
-  const [contracts, recurring, tenants, users, statements, bills] = await Promise.all([
+  const [contracts, recurring, tenants, users, statements, bills, accruals] = await Promise.all([
     contractsOfLocation(db, location.id),
     recurringOfLocation(db, location.id),
     tenantsOfLocation(db, location.id),
     listUsers(db),
     listStatementsOfLocation(db, location.id, true),
     listBills(db, { locationId: location.id }),
+    listLocationAccruals(db),
   ]);
+  const acc = accruals.find((a) => a.location_id === location.id);
   const candidates = users.filter((u) => !tenants.some((t) => t.id === u.id) && !u.banned);
   const base = `/admin/locations/${location.id}`;
 
@@ -502,6 +526,19 @@ admin.get('/locations/:id', async (c) => {
             <h1>{location.name}</h1>
           </div>
         </div>
+        {acc && (
+          <div class="accrual" title="A következő elszámolásba kerülő tételek: jóváhagyott számlák és ismétlődő költségek">
+            <div class="lbl">Eddig összegyűlt</div>
+            <div class="total">
+              <Money amount={acc.total} currency={location.currency} />
+            </div>
+            {(acc.bills > 0 || acc.pending > 0) && (
+              <div class="muted">
+                {[acc.bills > 0 && `${acc.bills} számla`, acc.pending > 0 && `+${acc.pending} ellenőrzésre vár`].filter(Boolean).join(', ')}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div class="grid">
@@ -727,7 +764,7 @@ function AutoStatementForm(p: { location: Location; base: string }) {
       </div>
       {on && next && (
         <p class="muted" style="margin-bottom:0">
-          Következő automatikus elszámolás: <b>{next}</b>
+          Következő automatikus elszámolás: <b>{dateLabel(next)}</b> <DuePill date={next} />
           {p.location.auto_last_month && ` · utoljára: ${monthLabel(p.location.auto_last_month)}`}
         </p>
       )}

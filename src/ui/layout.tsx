@@ -2,6 +2,7 @@ import type { Child } from 'hono/jsx';
 import { formatMoney } from '../money';
 import { STATUS_LABELS, type User } from '../types';
 import { Icon, type IconName } from './icons';
+import { daysUntil } from '../util';
 
 export { Icon, KindIcon } from './icons';
 
@@ -257,6 +258,7 @@ table.bills td { font-size:14px; }
 .st-card .amt { font-size:26px; font-weight:800; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
 .st-card .foot { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:13px; }
 .st-card .foot { margin-top:auto; }
+.accrual { text-align:right; } .accrual .lbl { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:650; } .accrual .muted { font-size:13px; }
 .st-card .state { display:flex; flex-direction:column; gap:6px; font-size:13px; }
 .st-card .state .line { display:flex; align-items:center; gap:6px; color:var(--muted); flex-wrap:wrap; }
 .st-card .state b { color:var(--fg); font-weight:650; }
@@ -467,6 +469,12 @@ export function dateLabel(date: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
   return m ? `${monthLabel(`${m[1]}-${m[2]}`)} ${Number(m[3])}.` : date;
 }
+
+/** Yellow "in N days" pill for an upcoming date. */
+export const DuePill = (p: { date: string; now?: Date }) => {
+  const n = daysUntil(p.date, p.now ?? new Date());
+  return <span class="badge pending_review">{n <= 0 ? 'ma' : n === 1 ? 'holnap' : `${n} nap múlva`}</span>;
+};
 
 /** A POST button, optionally with a confirm() prompt. */
 export const PostButton = (p: {

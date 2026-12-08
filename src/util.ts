@@ -65,3 +65,9 @@ export function safeReturn(raw: string | null | undefined): string | null {
   url.searchParams.delete('err');
   return url.pathname + url.search;
 }
+
+/** Whole days from `now` (UTC date) until `date` (YYYY-MM-DD). */
+export function daysUntil(date: string, now: Date): number {
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Math.round((Date.parse(`${date.slice(0, 10)}T00:00:00Z`) - today) / 86_400_000);
+}

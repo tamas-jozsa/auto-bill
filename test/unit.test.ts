@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeExtraction, parseModelOutput } from '../src/extract';
 import { formatMoney, minorToInput, parseAmount } from '../src/money';
 import { utilityLineDescription } from '../src/statements';
-import { isDate, isMonth, normalizeContract, safeReturn, senderAllowed } from '../src/util';
+import { daysUntil, isDate, isMonth, normalizeContract, safeReturn, senderAllowed } from '../src/util';
 
 describe('parseAmount', () => {
   it.each([
@@ -240,4 +240,15 @@ describe('safeReturn', () => {
     'rejects %s',
     (raw) => expect(safeReturn(raw)).toBeNull(),
   );
+});
+
+describe('daysUntil', () => {
+  const now = new Date('2026-12-08T22:30:00Z');
+  it.each([
+    ['2026-12-08', 0],
+    ['2026-12-09', 1],
+    ['2026-12-10', 2],
+    ['2027-01-10', 33],
+    ['2026-12-01', -7],
+  ])('%s -> %i', (d, n) => expect(daysUntil(d, now)).toBe(n));
 });
