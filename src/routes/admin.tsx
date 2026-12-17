@@ -37,7 +37,7 @@ import {
   type User,
 } from '../types';
 import { Avatar, dateLabel, DuePill, Empty, Icon, KindIcon, Layout, Money, monthLabel, Options, PostButton, TableWrap } from '../ui/layout';
-import { currentMonth, isMonth, normalizeContract, nullIfEmpty, parseList } from '../util';
+import { currentMonth, isMonth, normalizeContract, nullIfEmpty, parseList, safeReturn } from '../util';
 import { adminBills, BillTable } from './admin-bills';
 import { field, flash, form, intParam, notFound, redirect, type Ctx } from './common';
 import { StatementTable } from './tenant';
@@ -381,17 +381,18 @@ admin.post('/statements/:id/status', async (c) => {
   if (!st) return notFound(c);
   const f = await form(c);
   const to = field(f, 'status');
-  const allowed: Record<string, string[]> = { draft: ['sent'], sent: ['paid', 'draft'], paid: ['draft'] };
-  if (!allowed[st.status]?.includes(to)) return redirect(c, `/statements/${st.id}`, { err: 'Érvénytelen állapotváltás' });
+  const back = safeReturn(field(f, 'return')) ?? `/statements/${st.id}`;
+  const allowed: Record<string, string[]> = { draft: ['sent', 'paid'], sent: ['paid', 'draft'], paid: ['draft'] };
+  if (!allowed[st.status]?.includes(to)) return redirect(c, back, { err: 'Érvénytelen állapotváltás' });
   const sql =
     to === 'sent'
       ? "UPDATE statements SET status = 'sent', sent_at = datetime('now') WHERE id = ?"
       : to === 'paid'
-        ? "UPDATE statements SET status = 'paid', paid_at = datetime('now') WHERE id = ?"
+        ? "UPDATE statements SET status = 'paid', sent_at = COALESCE(sent_at, datetime('now')), paid_at = datetime('now') WHERE id = ?"
         : "UPDATE statements SET status = 'draft', sent_at = NULL, paid_at = NULL WHERE id = ?";
   await run(c.env.DB, sql, st.id);
   if (to === 'draft') await normalizeBillLines(c.env.DB, st.location_id);
-  return redirect(c, `/statements/${st.id}`, { ok: `Elszámolás állapota: ${STATUS_LABELS[to] ?? to}` });
+  return redirect(c, back, { ok: `${monthLabel(st.month)} elszámolás állapota: ${STATUS_LABELS[to] ?? to}` });
 });
 
 admin.post('/statements/:id/delete', async (c) => {
@@ -556,7 +557,7 @@ admin.get('/locations/:id', async (c) => {
             </div>
           </form>
           <div style="margin-top:12px">
-            <StatementTable rows={statements} />
+            <StatementTable rows={statements} markPaidReturn={base} />
           </div>
         </div>
 

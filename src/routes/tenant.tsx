@@ -138,7 +138,8 @@ function StatementCards(p: { rows: StatementRow[] }) {
   );
 }
 
-export function StatementTable(p: { rows: StatementRow[]; showLocation?: boolean }) {
+/** `markPaidReturn`: admin-only — adds a "Fizetve" button per unpaid row that returns to this path. */
+export function StatementTable(p: { rows: StatementRow[]; showLocation?: boolean; markPaidReturn?: string }) {
   if (p.rows.length === 0) return <p class="muted">Még nincs elszámolás.</p>;
   return (
     <TableWrap>
@@ -150,6 +151,7 @@ export function StatementTable(p: { rows: StatementRow[]; showLocation?: boolean
             <th>Állapot</th>
             <th class="num">Tételek</th>
             <th class="num">Összesen</th>
+            {p.markPaidReturn && <th></th>}
           </tr>
         </thead>
         <tbody>
@@ -170,6 +172,19 @@ export function StatementTable(p: { rows: StatementRow[]; showLocation?: boolean
                   <Money amount={s.total} currency={s.currency} />
                 </b>
               </td>
+              {p.markPaidReturn && (
+                <td class="num">
+                  {s.status !== 'paid' && (
+                    <PostButton
+                      action={`/admin/statements/${s.id}/status`}
+                      fields={{ status: 'paid', return: p.markPaidReturn }}
+                      label="Fizetve"
+                      cls="primary sm"
+                      icon="checkCircle"
+                    />
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
